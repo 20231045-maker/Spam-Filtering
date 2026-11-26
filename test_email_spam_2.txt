@@ -1,0 +1,13 @@
+Subject: URGENT SECURITY ALERT: Your Online Banking Access Has Been Suspended!
+From: security@chase-secure-verify.net
+To: user@example.com
+
+Dear Customer,
+
+We detected multiple unauthorized login attempts to your bank account from an unknown IP address.
+For your security, your account access and debit card have been temporarily locked.
+
+To restore full access, you must verify your identity immediately at:
+http://chase-secure-verify.net/restore-access
+
+Failure to verify within 24 hours will result in permanent account closure.

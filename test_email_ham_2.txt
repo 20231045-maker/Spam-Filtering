@@ -1,0 +1,19 @@
+Subject: E-Ticket Confirmation: Hanoi (HAN) to Da Nang (DAD) - Flight VN158
+From: reservation@vietnamairlines.com
+To: nguyenvana@example.com
+
+Dear Mr. Nguyen Van A,
+
+Thank you for booking with Vietnam Airlines. Your electronic ticket confirmation details are as follows:
+
+- Booking Reference (PNR): VN-89421A
+- Passenger: NGUYEN VAN A
+- Flight: VN158
+- Departure: Noi Bai International Airport (HAN), Terminal 1 - 08:30 AM, 15 Oct
+- Arrival: Da Nang International Airport (DAD) - 09:50 AM, 15 Oct
+- Seat: 14A (Window)
+- Baggage Allowance: 23kg checked baggage + 12kg carry-on
+
+Online check-in opens 24 hours prior to departure at https://www.vietnamairlines.com.
+
+Have a pleasant flight!

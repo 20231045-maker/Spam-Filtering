@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hệ Thống Phân Loại Thư Rác - Multinomial Naïve Bayes</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- KaTeX for math rendering -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            },
+            spam: '#ef4444',
+            ham: '#10b981',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    }
+    .glass-card {
+      background: rgba(30, 41, 59, 0.7);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glow-spam {
+      box-shadow: 0 0 25px rgba(239, 68, 68, 0.35);
+    }
+    .glow-ham {
+      box-shadow: 0 0 25px rgba(16, 185, 129, 0.35);
+    }
+    .highlight-spam {
+      background-color: rgba(239, 68, 68, 0.25);
+      border-bottom: 2px solid #ef4444;
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-weight: 600;
+      color: #fca5a5;
+    }
+    .highlight-ham {
+      background-color: rgba(16, 185, 129, 0.25);
+      border-bottom: 2px solid #10b981;
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-weight: 600;
+      color: #6ee7b7;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- TOP HEADER -->
+  <header class="border-b border-slate-800 bg-slate-900/80 sticky top-0 z-50 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <i class="fa-solid fa-shield-halved text-white text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold bg-gradient-to-r from-white via-indigo-200 to-indigo-400 bg-clip-text text-transparent">
+            AI Spam Filter - Multinomial Naïve Bayes
+          </h1>
+          <p class="text-xs text-slate-400">Custom Implementation From Scratch vs. Scikit-learn</p>
+        </div>
+      </div>
+
+      <!-- Actions & Navigation Tabs -->
+      <div class="flex items-center space-x-3">
+        <!-- Quick Load File Button -->
+        <button onclick="triggerFileInput()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-md transition-all flex items-center">
+          <i class="fa-solid fa-folder-open mr-1.5"></i> Chọn File Từ Laptop
+        </button>
+
+        <nav class="flex space-x-1 bg-slate-950/80 p-1.5 rounded-xl border border-slate-800 text-sm font-medium">
+          <button onclick="switchTab('predict')" id="tab-predict-btn" class="px-3.5 py-1.5 rounded-lg transition-all text-white bg-indigo-600 shadow-md">
+            <i class="fa-solid fa-envelope-open-text mr-1.5"></i> Phân Loại
+          </button>
+          <button onclick="switchTab('benchmark')" id="tab-benchmark-btn" class="px-3.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white hover:bg-slate-800/60">
+            <i class="fa-solid fa-chart-column mr-1.5"></i> So Sánh Đối Chứng
+          </button>
+          <button onclick="switchTab('dataset')" id="tab-dataset-btn" class="px-3.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white hover:bg-slate-800/60">
+            <i class="fa-solid fa-database mr-1.5"></i> Dữ Liệu & Huấn Luyện
+          </button>
+          <button onclick="switchTab('theory')" id="tab-theory-btn" class="px-3.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white hover:bg-slate-800/60">
+            <i class="fa-solid fa-book-open mr-1.5"></i> Cơ Sở Toán Học
+          </button>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <!-- HIDDEN FILE INPUT FOR GLOBAL QUICK BROWSE -->
+  <input type="file" id="global-file-input" accept=".csv,.tsv,.txt" onchange="handleFileUpload(event)" class="hidden">
+
+  <!-- ACTIVE DATASET BANNER -->
+  <div class="bg-indigo-950/40 border-b border-indigo-900/40 py-2 px-4">
+    <div class="max-w-7xl mx-auto flex items-center justify-between text-xs">
+      <div class="flex items-center space-x-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span class="text-slate-400">File dữ liệu đang sử dụng:</span>
+        <strong id="banner-filename" class="text-indigo-300 font-semibold">Tập dữ liệu mẫu tích hợp (60 mẫu)</strong>
+      </div>
+      <div class="flex items-center space-x-4 text-slate-400">
+        <span>Tổng mẫu: <strong id="banner-samples" class="text-white">60</strong></span>
+        <span>Từ vựng: <strong id="banner-vocab" class="text-white">316 từ</strong></span>
+        <button onclick="browseFromLaptopDialog()" class="text-indigo-400 hover:text-indigo-300 underline font-medium">
+          <i class="fa-solid fa-laptop mr-1"></i> Mở hộp thoại chọn file laptop
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+    <!-- ================================================================= -->
+    <!-- TAB 1: PREDICTION PLAYGROUND -->
+    <!-- ================================================================= -->
+    <div id="tab-predict" class="space-y-6">
+      <!-- Quick Info Banner -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="glass-card rounded-2xl p-4 flex items-center space-x-4">
+          <div class="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-brain"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400 font-medium">Thuật toán lõi</div>
+            <div class="text-sm font-bold text-white">Multinomial Naïve Bayes</div>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 flex items-center space-x-4">
+          <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400 font-medium">Làm mịn Laplace (&alpha;)</div>
+            <div class="text-sm font-bold text-white" id="badge-alpha">1.0 (Zero-freq Safe)</div>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 flex items-center space-x-4">
+          <div class="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-book"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400 font-medium">Kích thước từ điển (|V|)</div>
+            <div class="text-sm font-bold text-white" id="badge-vocab">316 từ vựng</div>
+          </div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4 flex items-center space-x-4">
+          <div class="w-12 h-12 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center text-xl">
+            <i class="fa-solid fa-calculator"></i>
+          </div>
+          <div>
+            <div class="text-xs text-slate-400 font-medium">Không gian tính toán</div>
+            <div class="text-sm font-bold text-white">&Sigma; Log-Likelihood (No Underflow)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Prediction Panel -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Input Form (7 cols) -->
+        <div class="lg:col-span-7 space-y-4">
+          <div class="glass-card rounded-2xl p-5 space-y-4 shadow-xl">
+            <div class="flex items-center justify-between">
+              <label for="email-input" class="text-sm font-semibold text-slate-200 flex items-center">
+                <i class="fa-solid fa-pen-to-square mr-2 text-indigo-400"></i> Nhập nội dung Email / SMS cần phân loại:
+              </label>
+              <button onclick="clearInput()" class="text-xs text-slate-400 hover:text-rose-400 transition-colors">
+                <i class="fa-solid fa-trash mr-1"></i> Xóa sạch
+              </button>
+            </div>
+
+            <div class="relative">
+              <textarea id="email-input" rows="6" placeholder="Dán hoặc nhập nội dung văn bản email tại đây để kiểm tra..." class="w-full bg-slate-900/90 border border-slate-700 rounded-xl p-4 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all resize-none shadow-inner"></textarea>
+            </div>
+
+            <!-- Preset Samples Buttons -->
+            <div class="space-y-2">
+              <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Mẫu thử nghiệm nhanh (Quick Presets):</div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="loadSample(1)" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs border border-rose-500/30 transition-all flex items-center">
+                  <i class="fa-solid fa-gift mr-1.5 text-rose-400"></i> Trúng $50,000 (Spam)
+                </button>
+                <button onclick="loadSample(2)" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs border border-rose-500/30 transition-all flex items-center">
+                  <i class="fa-solid fa-triangle-exclamation mr-1.5 text-rose-400"></i> Khóa tài khoản ngân hàng (Spam)
+                </button>
+                <button onclick="loadSample(3)" class="px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs border border-rose-500/30 transition-all flex items-center">
+                  <i class="fa-brands fa-bitcoin mr-1.5 text-rose-400"></i> Nhân đôi Bitcoin 24h (Spam)
+                </button>
+                <button onclick="loadSample(4)" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs border border-emerald-500/30 transition-all flex items-center">
+                  <i class="fa-solid fa-briefcase mr-1.5 text-emerald-400"></i> Báo cáo slide cuộc họp (Ham)
+                </button>
+                <button onclick="loadSample(5)" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 text-xs border border-emerald-500/30 transition-all flex items-center">
+                  <i class="fa-solid fa-mug-hot mr-1.5 text-emerald-400"></i> Hẹn cafe tối 7h (Ham)
+                </button>
+                <button onclick="loadSample(6)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition-all flex items-center">
+                  <i class="fa-solid fa-question mr-1.5 text-slate-400"></i> Từ mới OOV (Edge Case)
+                </button>
+                <button onclick="document.getElementById('single-email-file').click()" class="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs border border-amber-500/30 transition-all flex items-center">
+                  <i class="fa-solid fa-file-arrow-up mr-1.5 text-amber-400"></i> 📂 Chọn file .txt từ máy
+                </button>
+                <input type="file" id="single-email-file" accept=".txt,.eml" class="hidden" onchange="handleSingleEmailFile(event)">
+              </div>
+            </div>
+
+            <!-- Action Button -->
+            <button onclick="runPrediction()" id="btn-predict" class="w-full py-3.5 bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold rounded-xl shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center space-x-2 text-base">
+              <i class="fa-solid fa-bolt"></i>
+              <span>Phân Loại & Giải Thích Quyết Định</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Result Panel (5 cols) -->
+        <div class="lg:col-span-5 space-y-4">
+          <div id="result-box" class="glass-card rounded-2xl p-5 space-y-4 shadow-xl border-slate-700 transition-all">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Kết quả suy luận (Inference):</span>
+              <span id="status-tag" class="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">Sẵn sàng</span>
+            </div>
+
+            <!-- Big Label Badge -->
+            <div class="flex flex-col items-center justify-center py-4 text-center">
+              <div id="result-badge" class="w-24 h-24 rounded-full flex items-center justify-center text-4xl mb-3 bg-slate-800 text-slate-400 transition-all">
+                <i class="fa-solid fa-inbox"></i>
+              </div>
+              <div id="result-label" class="text-2xl font-extrabold text-white tracking-wide">CHƯA PHÂN LOẠI</div>
+              <div id="result-confidence" class="text-sm font-medium text-slate-400 mt-1">Độ tin cậy: --%</div>
+            </div>
+
+            <!-- Probability Bars -->
+            <div class="space-y-3 pt-2 border-t border-slate-800">
+              <div class="text-xs font-semibold text-slate-300">Phân phối xác suất (Softmax Posterior):</div>
+              
+              <div>
+                <div class="flex justify-between text-xs font-medium mb-1">
+                  <span class="text-emerald-400"><i class="fa-solid fa-envelope mr-1"></i> Hộp thư thường (HAM):</span>
+                  <span id="prob-ham-text" class="text-slate-300">50.0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden">
+                  <div id="prob-ham-bar" class="bg-emerald-500 h-2.5 rounded-full transition-all duration-500" style="width: 50%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-medium mb-1">
+                  <span class="text-rose-400"><i class="fa-solid fa-ban mr-1"></i> Thư rác / Lừa đảo (SPAM):</span>
+                  <span id="prob-spam-text" class="text-slate-300">50.0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden">
+                  <div id="prob-spam-bar" class="bg-rose-500 h-2.5 rounded-full transition-all duration-500" style="width: 50%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Model Agreement Tag -->
+            <div class="bg-slate-900/90 rounded-xl p-3 border border-slate-800 flex items-center justify-between text-xs">
+              <span class="text-slate-400">Scikit-learn Đối chứng:</span>
+              <span id="sklearn-result-tag" class="font-bold text-indigo-400">Đồng thuận 100%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Explainability Section -->
+      <div id="explainability-card" class="glass-card rounded-2xl p-5 space-y-4 shadow-xl hidden">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div class="flex items-center space-x-2">
+            <i class="fa-solid fa-magnifying-glass-chart text-indigo-400 text-lg"></i>
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Giải Thích Quyết Định (Explainability & Feature Weights)</h3>
+          </div>
+          <span class="text-xs text-slate-400">Dựa trên Log-Odds Ratio: $\log \frac{P(w \mid \text{Spam})}{P(w \mid \text{Ham})}$</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <!-- Text with keywords highlighted -->
+          <div class="space-y-2">
+            <div class="text-xs font-semibold text-slate-400 uppercase">1. Văn bản đã làm sạch & Trực quan từ khóa:</div>
+            <div id="highlighted-text-box" class="bg-slate-900/90 p-4 rounded-xl border border-slate-800 text-sm leading-relaxed min-h-[140px] text-slate-300">
+              <!-- Rendered tokens -->
+            </div>
+          </div>
+
+          <!-- Top Contributing Keywords Table -->
+          <div class="space-y-2">
+            <div class="text-xs font-semibold text-slate-400 uppercase">2. Bảng trọng số các từ khóa có tác động lớn nhất:</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left text-slate-300">
+                <thead class="text-slate-400 bg-slate-900/80 uppercase border-b border-slate-800">
+                  <tr>
+                    <th class="py-2 px-3">Từ vựng (Token)</th>
+                    <th class="py-2 px-3">Xu hướng</th>
+                    <th class="py-2 px-3 text-right">Trọng số Log-Odds</th>
+                  </tr>
+                </thead>
+                <tbody id="keywords-tbody" class="divide-y divide-slate-800">
+                  <!-- Dynamic rows -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 2: MODEL BENCHMARK & COMPARISON -->
+    <!-- ================================================================= -->
+    <div id="tab-benchmark" class="space-y-6 hidden">
+      <!-- Benchmark Summary Header -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl flex flex-wrap items-center justify-between gap-4 border-indigo-500/20 bg-gradient-to-r from-slate-900 via-indigo-950/30 to-slate-900">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center">
+            <i class="fa-solid fa-code-compare mr-2 text-indigo-400"></i> Bảng So Sánh Đối Chứng 1-1: Custom Naïve Bayes vs Scikit-Learn
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">Đánh giá trên tập kiểm tra độc lập (Test Set) không bị rò rỉ dữ liệu.</p>
+        </div>
+        <div class="flex items-center space-x-3">
+          <div class="px-3.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center">
+            <i class="fa-solid fa-circle-check mr-1.5"></i> Độ đồng thuận: 100.00%
+          </div>
+          <div class="px-3.5 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 text-xs font-bold flex items-center">
+            <i class="fa-solid fa-equals mr-1.5"></i> Sai số Likelihood: 0.00e+00
+          </div>
+        </div>
+      </div>
+
+      <!-- Metrics Cards Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <!-- Accuracy -->
+        <div class="glass-card rounded-2xl p-5 space-y-2">
+          <div class="text-xs font-semibold text-slate-400 uppercase">Accuracy (Chính xác toàn cục)</div>
+          <div class="flex items-baseline space-x-2">
+            <span id="metric-acc-custom" class="text-3xl font-extrabold text-white">91.67%</span>
+            <span class="text-xs text-slate-400">(Sklearn: <span id="metric-acc-sklearn">91.67%</span>)</span>
+          </div>
+          <div class="text-[11px] text-slate-400">Tỷ lệ dự đoán đúng trên toàn bộ tập Test</div>
+        </div>
+
+        <!-- Precision -->
+        <div class="glass-card rounded-2xl p-5 space-y-2">
+          <div class="text-xs font-semibold text-slate-400 uppercase">Precision (Độ chuẩn xác - Spam)</div>
+          <div class="flex items-baseline space-x-2">
+            <span id="metric-prec-custom" class="text-3xl font-extrabold text-indigo-400">85.71%</span>
+            <span class="text-xs text-slate-400">(Sklearn: <span id="metric-prec-sklearn">85.71%</span>)</span>
+          </div>
+          <div class="text-[11px] text-slate-400">Tránh gán nhầm thư quan trọng thành Spam</div>
+        </div>
+
+        <!-- Recall -->
+        <div class="glass-card rounded-2xl p-5 space-y-2">
+          <div class="text-xs font-semibold text-slate-400 uppercase">Recall (Độ nhạy - Spam)</div>
+          <div class="flex items-baseline space-x-2">
+            <span id="metric-rec-custom" class="text-3xl font-extrabold text-emerald-400">100.0%</span>
+            <span class="text-xs text-slate-400">(Sklearn: <span id="metric-rec-sklearn">100.0%</span>)</span>
+          </div>
+          <div class="text-[11px] text-slate-400">Tỷ lệ bắt trọn các thư rác thực tế</div>
+        </div>
+
+        <!-- F1-Score -->
+        <div class="glass-card rounded-2xl p-5 space-y-2">
+          <div class="text-xs font-semibold text-slate-400 uppercase">F1-Score (Trung bình điều hòa)</div>
+          <div class="flex items-baseline space-x-2">
+            <span id="metric-f1-custom" class="text-3xl font-extrabold text-amber-400">92.31%</span>
+            <span class="text-xs text-slate-400">(Sklearn: <span id="metric-f1-sklearn">92.31%</span>)</span>
+          </div>
+          <div class="text-[11px] text-slate-400">Cân bằng giữa Precision và Recall</div>
+        </div>
+      </div>
+
+      <!-- Comparison Charts & Confusion Matrix -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Bar Chart Comparison (7 cols) -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center">
+            <i class="fa-solid fa-chart-simple mr-2 text-indigo-400"></i> So Sánh Trực Quan Các Chỉ Số
+          </h3>
+          <div class="h-64">
+            <canvas id="chart-metrics-comparison"></canvas>
+          </div>
+        </div>
+
+        <!-- Confusion Matrix Visualizer (5 cols) -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4">
+          <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center">
+            <i class="fa-solid fa-table-cells-large mr-2 text-emerald-400"></i> Ma Trận Nhầm Lẫn (Confusion Matrix)
+          </h3>
+          <div class="bg-slate-900/90 rounded-xl p-4 border border-slate-800 space-y-3">
+            <div class="grid grid-cols-2 gap-2 text-center">
+              <div class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                <div class="text-xs text-emerald-400 font-semibold">True Negative (TN)</div>
+                <div id="cm-tn" class="text-2xl font-black text-emerald-300 mt-1">5</div>
+                <div class="text-[10px] text-slate-400">Ham chuẩn đoán đúng</div>
+              </div>
+              <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                <div class="text-xs text-amber-400 font-semibold">False Positive (FP)</div>
+                <div id="cm-fp" class="text-2xl font-black text-amber-300 mt-1">1</div>
+                <div class="text-[10px] text-slate-400">Ham nhầm thành Spam</div>
+              </div>
+              <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20">
+                <div class="text-xs text-rose-400 font-semibold">False Negative (FN)</div>
+                <div id="cm-fn" class="text-2xl font-black text-rose-300 mt-1">0</div>
+                <div class="text-[10px] text-slate-400">Spam bị lọt lưới</div>
+              </div>
+              <div class="p-3 rounded-lg bg-indigo-500/10 border border-indigo-500/20">
+                <div class="text-xs text-indigo-400 font-semibold">True Positive (TP)</div>
+                <div id="cm-tp" class="text-2xl font-black text-indigo-300 mt-1">6</div>
+                <div class="text-[10px] text-slate-400">Spam bắt đúng chuẩn</div>
+              </div>
+            </div>
+            <div class="text-center text-[11px] text-slate-400 pt-1">
+              Nhãn dương tính (Positive Class): <strong class="text-rose-400">SPAM</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 3: DATASET & RETRAIN ENGINE -->
+    <!-- ================================================================= -->
+    <div id="tab-dataset" class="space-y-6 hidden">
+      <!-- File Selector Card at Top -->
+      <div class="glass-card rounded-2xl p-5 shadow-xl border-emerald-500/30 bg-gradient-to-r from-slate-900 via-emerald-950/20 to-slate-900">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="space-y-1">
+            <h3 class="text-base font-bold text-white flex items-center">
+              <i class="fa-solid fa-laptop-file mr-2 text-emerald-400"></i> Nạp Tập Dữ Liệu Từ Máy Tính Của Bạn (Laptop File Picker)
+            </h3>
+            <p class="text-xs text-slate-400">
+              Hỗ trợ đầy đủ các định dạng: <code class="text-emerald-300 bg-slate-900 px-1.5 py-0.5 rounded">.csv</code>, <code class="text-emerald-300 bg-slate-900 px-1.5 py-0.5 rounded">.tsv</code>, <code class="text-emerald-300 bg-slate-900 px-1.5 py-0.5 rounded">.txt</code> (Kaggle SMS Spam, UCI SMSSpamCollection).
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2.5">
+            <button onclick="triggerFileInput()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 transition-all flex items-center">
+              <i class="fa-solid fa-folder-open mr-2"></i> 1. Duyệt File Từ Trình Duyệt
+            </button>
+            <button onclick="browseFromLaptopDialog()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition-all flex items-center">
+              <i class="fa-solid fa-window-restore mr-2"></i> 2. Mở Hộp Thoại File Windows
+            </button>
+            <button onclick="resetDefaults()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700 transition-all flex items-center">
+              <i class="fa-solid fa-rotate-left mr-1.5"></i> Về Dữ Liệu Mẫu
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dataset Stats & Control Panel -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Retrain Parameters (5 cols) -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4 shadow-xl">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center">
+              <i class="fa-solid fa-sliders mr-2 text-indigo-400"></i> Tinh Chỉnh Siêu Tham Số
+            </h3>
+            <span class="text-xs text-slate-400">Hyperparameters</span>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Alpha Slider -->
+            <div>
+              <div class="flex justify-between text-xs font-medium mb-1">
+                <span class="text-slate-300">Hệ số làm mịn Laplace (&alpha;):</span>
+                <span id="val-alpha" class="text-indigo-400 font-bold">1.0</span>
+              </div>
+              <input type="range" id="input-alpha" min="0.1" max="5.0" step="0.1" value="1.0" oninput="document.getElementById('val-alpha').textContent = this.value" class="w-full accent-indigo-500 cursor-pointer">
+              <div class="text-[11px] text-slate-400 mt-0.5">Xử lý vấn đề Zero-frequency (&alpha;=1.0 là Laplace smoothing chuẩn).</div>
+            </div>
+
+            <!-- Test Split Ratio Slider -->
+            <div>
+              <div class="flex justify-between text-xs font-medium mb-1">
+                <span class="text-slate-300">Tỷ lệ tập kiểm tra (Test Size):</span>
+                <span id="val-testsize" class="text-indigo-400 font-bold">20%</span>
+              </div>
+              <input type="range" id="input-testsize" min="0.1" max="0.4" step="0.05" value="0.2" oninput="document.getElementById('val-testsize').textContent = (this.value*100) + '%'" class="w-full accent-indigo-500 cursor-pointer">
+              <div class="text-[11px] text-slate-400 mt-0.5">Phân chia phân tầng (Stratified split) giữ cân bằng tỷ lệ nhãn.</div>
+            </div>
+
+            <!-- Retrain Button -->
+            <button onclick="retrainModel()" id="btn-retrain" class="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl transition-all shadow-md flex items-center justify-center space-x-2 text-sm">
+              <i class="fa-solid fa-arrows-rotate"></i>
+              <span>Huấn Luyện Lại Toàn Bộ Pipeline</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dataset Summary & Class Distribution (7 cols) -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4 shadow-xl">
+          <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center">
+            <i class="fa-solid fa-chart-pie mr-2 text-emerald-400"></i> Phân Phối Dữ Liệu & Độ Dài Văn Bản
+          </h3>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="h-48 flex items-center justify-center">
+              <canvas id="chart-class-distribution"></canvas>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 flex justify-between">
+                <span class="text-slate-400">Tổng số mẫu:</span>
+                <span id="stat-total" class="font-bold text-white">60 mẫu</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 flex justify-between">
+                <span class="text-slate-400">Số lượng Ham / Spam:</span>
+                <span id="stat-counts" class="font-bold text-slate-200">30 (50%) / 30 (50%)</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 flex justify-between">
+                <span class="text-slate-400">Độ dài ký tự trung bình:</span>
+                <span id="stat-charlen" class="font-bold text-slate-200">Ham 65.2 | Spam 94.8</span>
+              </div>
+              <div class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 flex justify-between">
+                <span class="text-slate-400">Số từ trung bình:</span>
+                <span id="stat-wordlen" class="font-bold text-slate-200">Ham 12.1 | Spam 16.4</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dataset Samples Preview Table -->
+      <div class="glass-card rounded-2xl p-5 space-y-4 shadow-xl">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center">
+            <i class="fa-solid fa-list mr-2 text-indigo-400"></i> Danh Sách Mẫu Dữ Liệu Đang Sử Dụng (Data Preview)
+          </h3>
+          <span class="text-xs text-slate-400">Hiển thị các mẫu đầu tiên</span>
+        </div>
+
+        <div class="overflow-x-auto max-h-80 overflow-y-auto">
+          <table class="w-full text-xs text-left text-slate-300">
+            <thead class="text-slate-400 bg-slate-900 uppercase sticky top-0 border-b border-slate-800">
+              <tr>
+                <th class="py-2.5 px-3 w-16">STT</th>
+                <th class="py-2.5 px-3 w-24">Nhãn (Label)</th>
+                <th class="py-2.5 px-3">Nội dung tin nhắn / Email (Text)</th>
+              </tr>
+            </thead>
+            <tbody id="dataset-preview-tbody" class="divide-y divide-slate-800">
+              <!-- Sample rows -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================= -->
+    <!-- TAB 4: MATHEMATICAL FOUNDATIONS & THEORY -->
+    <!-- ================================================================= -->
+    <div id="tab-theory" class="space-y-6 hidden">
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-6">
+        <div class="border-b border-slate-800 pb-4">
+          <h2 class="text-lg font-bold text-white flex items-center">
+            <i class="fa-solid fa-square-root-variable mr-2 text-indigo-400"></i> Cơ Sở Toán Học Của Thuật Toán Multinomial Naïve Bayes
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">Phân tích toàn diện từ Định lý Bayes, giả định độc lập, xử lý Zero-Frequency đến chống tràn số dưới.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-slate-300">
+          <!-- Item 1 -->
+          <div class="bg-slate-900/90 p-5 rounded-xl border border-slate-800 space-y-3">
+            <h3 class="font-bold text-indigo-300 flex items-center">
+              <span class="w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-xs mr-2">1</span>
+              Định Lý Bayes & Giả Định Naïve Bayes
+            </h3>
+            <p class="text-xs leading-relaxed text-slate-400">
+              Xác suất hậu nghiệm của văn bản $\mathbf{x} = (x_1, \dots, x_{|V|})$ thuộc nhãn $C_k \in \{\text{ham}, \text{spam}\}$:
+            </p>
+            <div class="bg-slate-950 p-3 rounded-lg text-center font-mono text-xs text-indigo-200">
+              $$P(C_k \mid \mathbf{x}) \propto P(C_k) \cdot \prod_{i=1}^{|V|} [P(w_i \mid C_k)]^{x_i}$$
+            </div>
+            <p class="text-xs text-slate-400">
+              Trong đó $P(C_k)$ là xác suất tiên nghiệm (Prior), $P(w_i \mid C_k)$ là xác suất có điều kiện của từ khi biết nhãn (Likelihood).
+            </p>
+          </div>
+
+          <!-- Item 2 -->
+          <div class="bg-slate-900/90 p-5 rounded-xl border border-slate-800 space-y-3">
+            <h3 class="font-bold text-emerald-300 flex items-center">
+              <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs mr-2">2</span>
+              Làm Mịn Laplace (Laplace Smoothing $\alpha=1.0$)
+            </h3>
+            <p class="text-xs leading-relaxed text-slate-400">
+              Khắc phục hiện tượng từ vựng chưa từng xuất hiện làm triệt tiêu tích xác suất về 0 (Zero-frequency problem):
+            </p>
+            <div class="bg-slate-950 p-3 rounded-lg text-center font-mono text-xs text-emerald-200">
+              $$P(w_i \mid C_k) = \frac{N_{k, i} + \alpha}{\sum_{j=1}^{|V|} N_{k, j} + \alpha \cdot |V|}$$
+            </div>
+            <p class="text-xs text-slate-400">
+              Với $\alpha=1.0$ và $|V|$ là tổng số từ vựng trong từ điển học được từ tập huấn luyện.
+            </p>
+          </div>
+
+          <!-- Item 3 -->
+          <div class="bg-slate-900/90 p-5 rounded-xl border border-slate-800 space-y-3">
+            <h3 class="font-bold text-amber-300 flex items-center">
+              <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs mr-2">3</span>
+              Xử Lý Tràn Số Dưới (Arithmetic Underflow)
+            </h3>
+            <p class="text-xs leading-relaxed text-slate-400">
+              Khi nhân hàng trăm xác suất nhỏ $0 < P \ll 1$, kết quả sẽ tiến về 0. Thuật toán chuyển toàn bộ sang không gian Log-Likelihood:
+            </p>
+            <div class="bg-slate-950 p-3 rounded-lg text-center font-mono text-xs text-amber-200">
+              $$\log P(C_k \mid \mathbf{x}) \propto \log P(C_k) + \sum_{i=1}^{|V|} x_i \cdot \log P(w_i \mid C_k)$$
+            </div>
+            <p class="text-xs text-slate-400">
+              Biểu diễn ma trận vector hóa: $\mathbf{z} = \mathbf{X} \cdot \mathbf{W}^T + \mathbf{b}$, tối ưu hóa tốc độ tính toán bằng NumPy.
+            </p>
+          </div>
+
+          <!-- Item 4 -->
+          <div class="bg-slate-900/90 p-5 rounded-xl border border-slate-800 space-y-3">
+            <h3 class="font-bold text-purple-300 flex items-center">
+              <span class="w-6 h-6 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center text-xs mr-2">4</span>
+              Chuẩn Hóa Xác Suất (Log-Sum-Exp Trick)
+            </h3>
+            <p class="text-xs leading-relaxed text-slate-400">
+              Để lấy ra xác suất tin cậy $[0, 1]$ từ vector log-likelihood $\mathbf{z}$ mà không bị tràn số mũ (Overflow):
+            </p>
+            <div class="bg-slate-950 p-3 rounded-lg text-center font-mono text-xs text-purple-200">
+              $$P(C_k \mid \mathbf{x}) = \frac{\exp(\mathbf{z}_k - \max \mathbf{z})}{\sum_m \exp(\mathbf{z}_m - \max \mathbf{z})}$$
+            </div>
+            <p class="text-xs text-slate-400">
+              Đảm bảo tổng xác suất $\sum P = 1.0$ ổn định tuyệt đối về mặt số học máy tính.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-slate-800 bg-slate-900/60 py-4 text-center text-xs text-slate-500">
+    <div class="max-w-7xl mx-auto px-4">
+      Hệ thống Phân loại Thư rác - Bài tập lớn Trí tuệ Nhân tạo &copy; 2026. Lập trình bằng Python & NumPy (From Scratch).
+    </div>
+  </footer>
+
+  <!-- JAVASCRIPT LOGIC -->
+  <script>
+    let metricsChart = null;
+    let distributionChart = null;
+
+    const PRESET_SAMPLES = {
+      1: "WINNER! You have won a $50,000 cash prize! Call 1-800-555-0199 immediately to claim your money prize now!",
+      2: "URGENT: Your bank account has been suspended! Verify your login details immediately at http://bank-secure.net to unlock funds.",
+      3: "Double your Bitcoin investment in just 24 hours guaranteed! 100% risk-free automated AI crypto trading bot.",
+      4: "Hi John, can you please review the attached slide deck before our client sync meeting tomorrow at 2 PM?",
+      5: "Hey bro, are you free tonight to grab some coffee and watch the football game around 7 PM?",
+      6: "Xyzqwerty abcdefgh unknownword unseenterm"
+    };
+
+    function triggerFileInput() {
+      document.getElementById('global-file-input').click();
+    }
+
+    async function browseFromLaptopDialog() {
+      try {
+        const resp = await fetch('/api/browse_laptop', {method: 'POST'});
+        const res = await resp.json();
+        if (res.status === 'success') {
+          alert(res.message);
+          loadStats();
+          loadMetrics();
+        } else if (res.status === 'cancel') {
+          console.log('User cancelled file dialog.');
+        } else {
+          alert('Lỗi: ' + res.message);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Lỗi kết nối máy chủ!');
+      }
+    }
+
+    function switchTab(tabId) {
+      ['predict', 'benchmark', 'dataset', 'theory'].forEach(id => {
+        const el = document.getElementById(`tab-${id}`);
+        const btn = document.getElementById(`tab-${id}-btn`);
+        if (id === tabId) {
+          el.classList.remove('hidden');
+          btn.className = 'px-3.5 py-1.5 rounded-lg transition-all text-white bg-indigo-600 shadow-md';
+        } else {
+          el.classList.add('hidden');
+          btn.className = 'px-3.5 py-1.5 rounded-lg transition-all text-slate-400 hover:text-white hover:bg-slate-800/60';
+        }
+      });
+
+      if (tabId === 'benchmark') {
+        loadMetrics();
+      } else if (tabId === 'dataset') {
+        loadStats();
+      } else if (tabId === 'theory') {
+        if (window.renderMathInElement) {
+          renderMathInElement(document.getElementById('tab-theory'), {
+            delimiters: [
+              {left: '$$', right: '$$', display: true},
+              {left: '$', right: '$', display: false}
+            ]
+          });
+        }
+      }
+    }
+
+    function handleSingleEmailFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        document.getElementById('email-input').value = e.target.result;
+        runPrediction();
+      };
+      reader.readAsText(file, 'UTF-8');
+      event.target.value = '';
+    }
+
+    function loadSample(num) {
+      const text = PRESET_SAMPLES[num] || "";
+      document.getElementById('email-input').value = text;
+      runPrediction();
+    }
+
+    function clearInput() {
+      document.getElementById('email-input').value = '';
+      resetResultBox();
+    }
+
+    function resetResultBox() {
+      const badge = document.getElementById('result-badge');
+      badge.className = 'w-24 h-24 rounded-full flex items-center justify-center text-4xl mb-3 bg-slate-800 text-slate-400 transition-all';
+      badge.innerHTML = '<i class="fa-solid fa-inbox"></i>';
+      document.getElementById('result-label').textContent = 'CHƯA PHÂN LOẠI';
+      document.getElementById('result-label').className = 'text-2xl font-extrabold text-white tracking-wide';
+      document.getElementById('result-confidence').textContent = 'Độ tin cậy: --%';
+      document.getElementById('status-tag').textContent = 'Sẵn sàng';
+      document.getElementById('status-tag').className = 'text-xs px-2.5 py-1 rounded-full bg-slate-800 text-slate-300';
+      document.getElementById('prob-ham-bar').style.width = '50%';
+      document.getElementById('prob-spam-bar').style.width = '50%';
+      document.getElementById('prob-ham-text').textContent = '50.0%';
+      document.getElementById('prob-spam-text').textContent = '50.0%';
+      document.getElementById('explainability-card').classList.add('hidden');
+    }
+
+    async function runPrediction() {
+      const text = document.getElementById('email-input').value;
+      const btn = document.getElementById('btn-predict');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Đang Phân Loại...</span>';
+
+      try {
+        const resp = await fetch('/api/predict', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({text})
+        });
+        const res = await resp.json();
+
+        if (res.status === 'success') {
+          displayPredictionResult(res.data);
+        } else {
+          alert('Lỗi: ' + res.message);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Lỗi kết nối máy chủ!');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-bolt"></i><span>Phân Loại & Giải Thích Quyết Định</span>';
+      }
+    }
+
+    function displayPredictionResult(data) {
+      const custom = data.custom;
+      const sklearn = data.sklearn;
+      const isSpam = custom.label.toLowerCase() === 'spam';
+
+      const badge = document.getElementById('result-badge');
+      const label = document.getElementById('result-label');
+      const conf = document.getElementById('result-confidence');
+      const statusTag = document.getElementById('status-tag');
+
+      if (isSpam) {
+        badge.className = 'w-24 h-24 rounded-full flex items-center justify-center text-4xl mb-3 bg-rose-500/20 text-rose-400 glow-spam border-2 border-rose-500/40 transition-all';
+        badge.innerHTML = '<i class="fa-solid fa-ban"></i>';
+        label.textContent = 'SPAM (THƯ RÁC)';
+        label.className = 'text-2xl font-extrabold text-rose-400 tracking-wide';
+      } else {
+        badge.className = 'w-24 h-24 rounded-full flex items-center justify-center text-4xl mb-3 bg-emerald-500/20 text-emerald-400 glow-ham border-2 border-emerald-500/40 transition-all';
+        badge.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+        label.textContent = 'HAM (HỢP LỆ)';
+        label.className = 'text-2xl font-extrabold text-emerald-400 tracking-wide';
+      }
+
+      conf.textContent = `Độ tin cậy: ${(custom.confidence * 100).toFixed(2)}%`;
+
+      statusTag.textContent = custom.message;
+      statusTag.className = custom.status === 'success' 
+        ? 'text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+        : 'text-xs px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20';
+
+      const hamP = custom.probabilities.ham || 0;
+      const spamP = custom.probabilities.spam || 0;
+      document.getElementById('prob-ham-bar').style.width = `${hamP * 100}%`;
+      document.getElementById('prob-spam-bar').style.width = `${spamP * 100}%`;
+      document.getElementById('prob-ham-text').textContent = `${(hamP * 100).toFixed(2)}%`;
+      document.getElementById('prob-spam-text').textContent = `${(spamP * 100).toFixed(2)}%`;
+
+      const agreementTag = document.getElementById('sklearn-result-tag');
+      const skMatch = custom.label.toLowerCase() === sklearn.label.toLowerCase();
+      agreementTag.textContent = skMatch ? `Đồng thuận: ${sklearn.label.toUpperCase()} (${(sklearn.confidence * 100).toFixed(2)}%)` : `Khác biệt: ${sklearn.label.toUpperCase()}`;
+      agreementTag.className = skMatch ? 'font-bold text-emerald-400' : 'font-bold text-rose-400';
+
+      // Explainability
+      const explainCard = document.getElementById('explainability-card');
+      const keywordsTbody = document.getElementById('keywords-tbody');
+      const highlightBox = document.getElementById('highlighted-text-box');
+
+      if (custom.top_words && custom.top_words.length > 0) {
+        explainCard.classList.remove('hidden');
+        keywordsTbody.innerHTML = '';
+        const wordWeightMap = {};
+
+        custom.top_words.forEach(item => {
+          wordWeightMap[item.word] = item.spam_weight;
+          const tr = document.createElement('tr');
+          const isWordSpam = item.leans_to === 'SPAM';
+          tr.className = isWordSpam ? 'hover:bg-rose-500/5 transition-colors' : 'hover:bg-emerald-500/5 transition-colors';
+          tr.innerHTML = `
+            <td class="py-2 px-3 font-semibold ${isWordSpam ? 'text-rose-300' : 'text-emerald-300'}">${item.word}</td>
+            <td class="py-2 px-3">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isWordSpam ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'}">
+                ${isWordSpam ? '-> SPAM' : '-> HAM'}
+              </span>
+            </td>
+            <td class="py-2 px-3 text-right font-mono font-bold ${isWordSpam ? 'text-rose-400' : 'text-emerald-400'}">
+              ${item.spam_weight > 0 ? '+' : ''}${item.spam_weight.toFixed(3)}
+            </td>
+          `;
+          keywordsTbody.appendChild(tr);
+        });
+
+        const cleanedWords = custom.cleaned_text.split(' ');
+        const highlightedHtml = cleanedWords.map(w => {
+          if (wordWeightMap[w] !== undefined) {
+            return wordWeightMap[w] > 0
+              ? `<span class="highlight-spam">${w}</span>`
+              : `<span class="highlight-ham">${w}</span>`;
+          }
+          return `<span class="text-slate-400">${w}</span>`;
+        }).join(' ');
+
+        highlightBox.innerHTML = highlightedHtml || '<span class="text-slate-500 italic">Không có từ khóa vựng</span>';
+      } else {
+        explainCard.classList.add('hidden');
+      }
+    }
+
+    async function loadStats() {
+      try {
+        const resp = await fetch('/api/stats');
+        const res = await resp.json();
+        if (res.status === 'success') {
+          const s = res.data;
+          document.getElementById('banner-filename').textContent = s.current_filename || "Dataset";
+          document.getElementById('banner-samples').textContent = s.total_samples;
+          document.getElementById('banner-vocab').textContent = `${s.vocab_size} từ`;
+
+          document.getElementById('badge-vocab').textContent = `${s.vocab_size} từ vựng`;
+          document.getElementById('badge-alpha').textContent = `${s.alpha} (Laplace)`;
+          document.getElementById('stat-total').textContent = `${s.total_samples} mẫu (${s.train_size} Train / ${s.test_size} Test)`;
+          document.getElementById('stat-counts').textContent = `${s.ham_count} Ham (${s.ham_pct}%) / ${s.spam_count} Spam (${s.spam_pct}%)`;
+          document.getElementById('stat-charlen').textContent = `Ham ${s.avg_char_ham} | Spam ${s.avg_char_spam}`;
+          document.getElementById('stat-wordlen').textContent = `Ham ${s.avg_word_ham} | Spam ${s.avg_word_spam}`;
+
+          const tbody = document.getElementById('dataset-preview-tbody');
+          tbody.innerHTML = '';
+          s.samples_preview.forEach((row, i) => {
+            const tr = document.createElement('tr');
+            const isSpam = row.label === 'spam';
+            tr.className = 'hover:bg-slate-900/60 transition-colors';
+            tr.innerHTML = `
+              <td class="py-2 px-3 text-slate-500 font-mono">${i + 1}</td>
+              <td class="py-2 px-3">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isSpam ? 'bg-rose-500/20 text-rose-400' : 'bg-emerald-500/20 text-emerald-400'}">
+                  ${row.label.toUpperCase()}
+                </span>
+              </td>
+              <td class="py-2 px-3 text-slate-300">${row.text}</td>
+            `;
+            tbody.appendChild(tr);
+          });
+
+          renderDistributionChart(s.ham_count, s.spam_count);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function loadMetrics() {
+      try {
+        const resp = await fetch('/api/metrics');
+        const res = await resp.json();
+        if (res.status === 'success') {
+          const d = res.data;
+          const custom = d.custom;
+          const sklearn = d.sklearn;
+
+          document.getElementById('metric-acc-custom').textContent = `${(custom.accuracy * 100).toFixed(2)}%`;
+          document.getElementById('metric-acc-sklearn').textContent = `${(sklearn.accuracy * 100).toFixed(2)}%`;
+
+          document.getElementById('metric-prec-custom').textContent = `${(custom.precision * 100).toFixed(2)}%`;
+          document.getElementById('metric-prec-sklearn').textContent = `${(sklearn.precision * 100).toFixed(2)}%`;
+
+          document.getElementById('metric-rec-custom').textContent = `${(custom.recall * 100).toFixed(2)}%`;
+          document.getElementById('metric-rec-sklearn').textContent = `${(sklearn.recall * 100).toFixed(2)}%`;
+
+          document.getElementById('metric-f1-custom').textContent = `${(custom.f1_score * 100).toFixed(2)}%`;
+          document.getElementById('metric-f1-sklearn').textContent = `${(sklearn.f1_score * 100).toFixed(2)}%`;
+
+          const cm = custom.confusion_matrix || [[0, 0], [0, 0]];
+          document.getElementById('cm-tn').textContent = cm[0][0];
+          document.getElementById('cm-fp').textContent = cm[0][1];
+          document.getElementById('cm-fn').textContent = cm[1][0];
+          document.getElementById('cm-tp').textContent = cm[1][1];
+
+          renderMetricsChart(custom, sklearn);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderDistributionChart(ham, spam) {
+      const ctx = document.getElementById('chart-class-distribution').getContext('2d');
+      if (distributionChart) distributionChart.destroy();
+
+      distributionChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Ham (Thư thường)', 'Spam (Thư rác)'],
+          datasets: [{
+            data: [ham, spam],
+            backgroundColor: ['#10b981', '#ef4444'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {color: '#94a3b8', font: {size: 11}}
+            }
+          }
+        }
+      });
+    }
+
+    function renderMetricsChart(custom, sklearn) {
+      const ctx = document.getElementById('chart-metrics-comparison').getContext('2d');
+      if (metricsChart) metricsChart.destroy();
+
+      metricsChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Accuracy', 'Precision (Spam)', 'Recall (Spam)', 'F1-Score (Spam)'],
+          datasets: [
+            {
+              label: 'Custom MultinomialNB',
+              data: [custom.accuracy * 100, custom.precision * 100, custom.recall * 100, custom.f1_score * 100],
+              backgroundColor: '#6366f1',
+              borderRadius: 6
+            },
+            {
+              label: 'Scikit-Learn MultinomialNB',
+              data: [sklearn.accuracy * 100, sklearn.precision * 100, sklearn.recall * 100, sklearn.f1_score * 100],
+              backgroundColor: '#3b82f6',
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100,
+              ticks: {color: '#94a3b8', callback: v => v + '%'},
+              grid: {color: 'rgba(255, 255, 255, 0.05)'}
+            },
+            x: {
+              ticks: {color: '#94a3b8'},
+              grid: {display: false}
+            }
+          },
+          plugins: {
+            legend: {
+              labels: {color: '#cbd5e1', font: {size: 11}}
+            }
+          }
+        }
+      });
+    }
+
+    async function retrainModel() {
+      const alpha = parseFloat(document.getElementById('input-alpha').value);
+      const test_size = parseFloat(document.getElementById('input-testsize').value);
+      const btn = document.getElementById('btn-retrain');
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>Đang Huấn Luyện Lại...</span>';
+
+      try {
+        const resp = await fetch('/api/retrain', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({alpha, test_size})
+        });
+        const res = await resp.json();
+        if (res.status === 'success') {
+          alert(res.message);
+          loadStats();
+          loadMetrics();
+        } else {
+          alert('Lỗi: ' + res.message);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Lỗi kết nối máy chủ!');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-arrows-rotate"></i><span>Huấn Luyện Lại Toàn Bộ Pipeline</span>';
+      }
+    }
+
+    async function resetDefaults() {
+      document.getElementById('input-alpha').value = 1.0;
+      document.getElementById('val-alpha').textContent = '1.0';
+      document.getElementById('input-testsize').value = 0.2;
+      document.getElementById('val-testsize').textContent = '20%';
+
+      try {
+        const resp = await fetch('/api/reset_default', {method: 'POST'});
+        const res = await resp.json();
+        if (res.status === 'success') {
+          alert(res.message);
+          loadStats();
+          loadMetrics();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        const csv_content = e.target.result;
+        try {
+          const resp = await fetch('/api/upload_csv', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({csv_content, filename: file.name})
+          });
+          const res = await resp.json();
+          if (res.status === 'success') {
+            alert(res.message);
+            loadStats();
+            loadMetrics();
+          } else {
+            alert('Lỗi: ' + res.message);
+          }
+        } catch (err) {
+          console.error(err);
+          alert('Lỗi khi tải file lên máy chủ!');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Auto-load on startup
+    window.addEventListener('DOMContentLoaded', () => {
+      loadStats();
+      loadMetrics();
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const autoSample = urlParams.get('sample');
+      const autoTab = urlParams.get('tab');
+      if (autoTab) {
+        setTimeout(() => switchTab(autoTab), 400);
+      } else if (autoSample) {
+        setTimeout(() => loadSample(parseInt(autoSample)), 400);
+      }
+    });
+  </script>
+</body>
+</html>

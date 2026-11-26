@@ -1,0 +1,14 @@
+Subject: Happy Birthday from the Engineering Team!
+From: David Miller <david.miller@techcorp.com>
+To: Quyet Nguyen <quyet.nguyen@techcorp.com>
+
+Happy Birthday Quyet!
+
+Wishing you a fantastic birthday and a wonderful year ahead filled with good health, happiness,
+and great achievements in your machine learning projects.
+
+We got a birthday cake in the 4th-floor pantry, so make sure to drop by around 3:30 PM
+to celebrate with everyone!
+
+Cheers,
+David and the Engineering Team
